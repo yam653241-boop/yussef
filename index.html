@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محاكي الدوائر للموبايل</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; text-align: center; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 12px; }
+    button { background: #1e293b; color: #fff; border: 1px solid #38bdf8; border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+    button.active { background: #0284c7; }
+    canvas { background: #111827; border: 2px solid #334155; border-radius: 12px; touch-action: none; max-width: 100%; }
+    #status { margin-top: 12px; padding: 10px; border-radius: 10px; background: #1e293b; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <h3>⚡ محاكي توصيل الدوائر (موبايل)</h3>
+  <div class="bar">
+    <button class="active" onclick="setTool('wire', this)">سلك</button>
+    <button onclick="setTool('battery', this)">بطارية 9V</button>
+    <button onclick="setTool('resistor', this)">مقاومة</button>
+    <button onclick="setTool('led', this)">ليد 💡</button>
+    <button onclick="checkCircuit()">فحص الدائرة</button>
+    <button onclick="clearBoard()">مسح</button>
+  </div>
+  <canvas id="board" width="340" height="340"></canvas>
+  <div id="status">اختار عنصر واضغط على نقطتين في الشبكة للتوصيل.</div>
+
+  <script>
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const cols = 6, rows = 6, pad = 48;
+    const gapX = (canvas.width - pad * 2) / (cols - 1);
+    const gapY = (canvas.height - pad * 2) / (rows - 1);
+
+    let tool = 'wire';
+    let selected = null;
+    let parts = [];
+
+    const labels = { wire: 'سلك', battery: 'بطارية', resistor: 'مقاومة', led: 'ليد' };
+    const colors = { wire: '#38bdf8', battery: '#facc15', resistor: '#fb923c', led: '#4ade80' };
+
+    function setTool(t, btn) {
+      tool = t;
+      selected = null;
+      document.querySelectorAll('.bar button').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      draw();
+    }
+
+    function nearestNode(x, y) {
+      let best = null, minD = 28;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const nx = pad + c * gapX, ny = pad + r * gapY;
+          const d = Math.hypot(x - nx, y - ny);
+          if (d < minD) { minD = d; best = { r, c, x: nx, y: ny }; }
+        }
+      }
+      return best;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of parts) {
+        ctx.strokeStyle = colors[p.type] || '#fff';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(p.a.x, p.a.y);
+        ctx.lineTo(p.b.x, p.b.y);
+        ctx.stroke();
+
+        const mx = (p.a.x + p.b.x) / 2, my = (p.a.y + p.b.y) / 2;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(mx - 24, my - 11, 48, 22);
+        ctx.fillStyle = '#fff';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(labels[p.type], mx, my + 4);
+      }
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = pad + c * gapX, y = pad + r * gapY;
+          const isSel = selected && selected.r === r && selected.c === c;
+          ctx.fillStyle = isSel ? '#f43f5e' : '#94a3b8';
+          ctx.beginPath();
+          ctx.arc(x, y, isSel ? 8 : 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const node = nearestNode((e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY);
+      if (!node) return;
+      if (!selected) {
+        selected = node;
+      } else {
+        if (selected.r !== node.r || selected.c !== node.c) {
+          parts.push({ type: tool, a: selected, b: node });
+        }
+        selected = null;
+      }
+      draw();
+    });
+
+    function checkCircuit() {
+      const hasBat = parts.some(p => p.type === 'battery');
+      const hasLed = parts.some(p => p.type === 'led');
+      const hasRes = parts.some(p => p.type === 'resistor');
+      const st = document.getElementById('status');
+      if (!hasBat || !hasLed) {
+        st.textContent = '⚠️ الدائرة ناقصة: لازم بطارية + ليد (ومقاومة لحماية الليد).';
+      } else if (!hasRes) {
+        st.textContent = '⚡ الليد منوّر بس خطر! أضف مقاومة لحماية الليد من التيار العالي.';
+      } else {
+        st.textContent = '✅ ممتاز! دائرة آمنة: بطارية + مقاومة + ليد متوصلين.';
+      }
+    }
+
+    function clearBoard() {
+      parts = [];
+      selected = null;
+      document.getElementById('status').textContent = 'تم مسح الشبكة.';
+      draw();
+    }
+
+    draw();
+  </script>
+</body>
+</html>
